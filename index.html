@@ -5,7 +5,6 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="בקרה">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
 <title>בקרת טיפול ראוי</title>
-
 <style>@font-face{font-family:Heebo;src:url(heebo.ttf) format("truetype");font-weight:100 900;font-display:swap}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{--pri:#0F5E6E;--pri-l:#E6F2F4;--bg:#F4F6F8;--tx:#1F2933;--mut:#52606D;--mut2:#7B8794;--bd:#D9E2EC;--ok:#2FA36B;--okbg:#E3F6EC;--oktx:#1E7B4A;--red:#E02424;--redbg:#FDE8E8;--redtx:#C81E1E;--amb:#FFF1DC;--ambtx:#A15C00}
@@ -75,6 +74,7 @@ mark{background:#FFE58F;border-radius:3px;padding:0 1px;color:inherit}
 .empty{text-align:center;color:var(--mut2);padding:30px 10px}
 .formcard{display:flex;align-items:center;gap:14px;padding:18px;width:100%;text-align:right}
 .hist{display:flex;align-items:center;gap:10px;width:100%;text-align:right}
+.qi .t span.chip{display:inline-flex;margin-right:6px;vertical-align:middle}
 
 .top{padding-top:calc(14px + env(safe-area-inset-top))}</style></head>
 <body><div id="app"></div>
@@ -95,6 +95,12 @@ let inspections=load(LS_INSP,[]);
 let team=load(LS_TEAM,[]);
 const saveAll=()=>save(LS_INSP,inspections);
 const saveTeam=()=>save(LS_TEAM,team);
+const LS_TOP='tr_topic_overrides_v1';
+let tov=load(LS_TOP,{day:{},night:{}});
+const saveTov=()=>save(LS_TOP,tov);
+DATA.day.key='day';DATA.night.key='night';
+function eff(f,q){const o=(tov[f.key]||{})[q.n];return o?{topic:o.topic,also:o.also||[]}:{topic:q.topic,also:q.also}}
+function isMoved(f,q){return !!(tov[f.key]||{})[q.n]}
 function cur(){return inspections.find(i=>i.id===state.id)}
 function touch(i){i.updated=Date.now();saveAll()}
 
@@ -112,7 +118,7 @@ function isAnswered(a){return !!(a&&a.opt)}
 function status(a){if(!a||!a.opt)return 'none';if(a.opt==='לא רלוונטי')return 'na';return FULL.includes(a.opt)?'ok':'bad'}
 const stIcon={ok:'<span class="st s-ok">✓</span>',bad:'<span class="st s-bad">!</span>',na:'<span class="st s-na">–</span>',none:'<span class="st s-none"></span>'};
 function chStats(i){const f=form(i);return f.chapters.map(c=>({c,total:c.qs.length,done:c.qs.filter(n=>isAnswered(i.answers[n])).length}))}
-function topicQs(f,t){return{prim:f.questions.filter(q=>q.topic===t),also:f.questions.filter(q=>q.also.includes(t))}}
+function topicQs(f,t){return{prim:f.questions.filter(q=>eff(f,q).topic===t),also:f.questions.filter(q=>{const e=eff(f,q);return e.topic!==t&&e.also.includes(t)})}}
 function topicsFor(f){return DATA.topics.filter(t=>{const x=topicQs(f,t.id);return x.prim.length+x.also.length>0})}
 function answeredCount(i){return Object.values(i.answers).filter(isAnswered).length}
 function norm(s){return String(s||'').replace(/[\u0591-\u05C7]/g,'').replace(/["'״׳]/g,'').toLowerCase()}
@@ -170,7 +176,8 @@ function vEntry(all){
   ${!all&&list.length>4?`<div style="text-align:center;margin:6px 0 10px"><button class="link" data-go="#history">הצג את כל ההיסטוריה (${list.length})</button></div>`:''}
   <div class="card" style="margin-top:18px"><b>גיבוי</b><div class="small" style="margin:4px 0 10px">הבקרות נשמרות בדפדפן של המכשיר הזה. מומלץ לגבות מדי פעם לקובץ.</div>
   <div class="frow"><button class="btn ghost" style="padding:10px;font-size:14px" data-act="export">ייצוא גיבוי</button><button class="btn ghost" style="padding:10px;font-size:14px" data-act="import">ייבוא גיבוי</button></div>
-  <button class="link" style="margin-top:10px" data-go="#team">ניהול רשימת צוות הבקרה</button></div></div>`;
+  <button class="link" style="margin-top:10px" data-go="#team">ניהול רשימת צוות הבקרה</button>
+  ${Object.keys(tov.day||{}).length+Object.keys(tov.night||{}).length?`<div style="margin-top:10px"><span class="small">שאלות שהועברו קטגוריה: ${Object.keys(tov.day||{}).length} ביום, ${Object.keys(tov.night||{}).length} בלילה · </span><button class="link" data-act="resettopics">איפוס לברירת מחדל</button></div>`:''}</div></div>`;
 }
 function newInspection(fk){
   const i={id:'i'+Date.now().toString(36),form:fk,created:Date.now(),updated:Date.now(),started:false,done:false,
@@ -224,7 +231,7 @@ function shortCh(n){return n.replace(/\s*\(.*\)\s*/,'').replace('שביעות ר
 
 /* ---------- topic ---------- */
 function qItem(i,q,ctx){const a=i.answers[q.n];const ch=form(i).chapters[q.ch-1];
-  return `<button class="qi" data-go="#q/${i.id}/${q.n}/${ctx}"><span class="n">${q.n}</span><span class="t"><b>${esc(q.sub)}</b><span>${esc(shortCh(ch.name))}${q.thr?' · תנאי סף':''}${a&&a.opt?' · '+esc(a.opt):''}</span></span>${stIcon[status(a)]}</button>`}
+  return `<button class="qi" data-go="#q/${i.id}/${q.n}/${ctx}"><span class="n">${q.n}</span><span class="t"><b>${esc(q.sub)}${isMoved(form(i),q)?' <span class="chip grey" style="font-size:11px;padding:1px 7px">הועברה</span>':''}</b><span>${esc(shortCh(ch.name))}${q.thr?' · תנאי סף':''}${a&&a.opt?' · '+esc(a.opt):''}</span></span>${stIcon[status(a)]}</button>`}
 function vTopic(tid){
   const i=cur(),f=form(i),t=DATA.topics.find(x=>x.id===tid);const x=topicQs(f,tid);
   const all=[...x.prim,...x.also];const a=all.filter(q=>isAnswered(i.answers[q.n])).length;
@@ -245,7 +252,7 @@ function vQuestion(n,ctx){
   <div style="font-size:17px;font-weight:600;line-height:1.5;margin:4px 2px 14px;white-space:pre-wrap">${esc(q.text)}</div>${opts}
   ${showText?`<label class="lbl" style="margin-top:8px">${needsText(a.opt)?'פירוט הממצא':'הערה'}</label><textarea class="inp" id="qtext" placeholder="${needsText(a.opt)?'מה לא מתקיים ולמה…':'הערה חופשית…'}">${esc(a.text||'')}</textarea><div class="small" id="qcount" style="margin-top:4px">${(a.text||'').length} תווים</div>`
    :`<button class="link" style="margin-top:4px" data-act="opennote">＋ הוסף הערה</button>`}
-  ${a.opt?`<div style="margin-top:14px"><button class="small" style="text-decoration:underline" data-act="clearans">ניקוי תשובה</button></div>`:''}
+  <div style="margin-top:16px;display:flex;gap:16px;flex-wrap:wrap;align-items:center">${a.opt?`<button class="small" style="text-decoration:underline" data-act="clearans">ניקוי תשובה</button>`:''}<button class="small" style="text-decoration:underline" data-act="movetopic">📂 שינוי קטגוריה (${esc(DATA.topics.find(x=>x.id===eff(f,q).topic).name)})</button></div>
   </div><div class="bottom">${prev?`<button class="btn ghost" data-go="#q/${i.id}/${prev.n}/${ctx||''}">→ הקודמת</button>`:`<button class="btn ghost" data-act="back">→ לרשימה</button>`}${next?`<button class="btn primary" data-go="#q/${i.id}/${next.n}/${ctx||''}">הבאה ←</button>`:`<button class="btn primary" data-act="back">סיום הנושא ✓</button>`}</div>`;
   const ta=$('#qtext');if(ta){ta.addEventListener('input',()=>{const A=i.answers[n]=i.answers[n]||{};A.text=ta.value;$('#qcount').textContent=ta.value.length+' תווים';touch(i)});if(a.focus){ta.focus();delete a.focus}}
 }
@@ -256,6 +263,19 @@ function openBrief(){const p=parse();const i=cur(),q=qmap(form(i))[+p[2]];
   const b=q.brief?esc(q.brief).replace(/אי עמידה בתנאי סף:/g,'<span class="thr">אי עמידה בתנאי סף:</span>'):'<span class="small">לשאלה זו אין תדריך בטופס המקורי.</span>';
   const d=document.createElement('div');d.id='sheet';d.innerHTML=`<div class="dim" data-act="closesheet"></div><div class="sheet"><div class="grab"></div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:18px">תדריך · שאלה ${q.n}</b><button style="font-size:22px;color:var(--mut2)" data-act="closesheet">✕</button></div><div class="brief">${b}</div></div>`;document.body.appendChild(d)}
 function closeSheet(){const s=$('#sheet');if(s)s.remove()}
+function moveSheet(){const i=cur(),f=form(i),n=+parse()[2],q=qmap(f)[n];let e=eff(f,q);let sel={topic:e.topic,also:[...e.also]};
+  const draw=()=>{d.querySelector('#mvbody').innerHTML=DATA.topics.map(t=>`<div style="display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #EEF1F4"><span style="font-size:20px">${t.icon}</span><span style="flex:1;font-weight:${sel.topic===t.id?700:400}">${esc(t.name)}</span>
+   <button class="chip ${sel.topic===t.id?'ok':'grey'}" data-mvp="${t.id}">${sel.topic===t.id?'✓ ראשית':'ראשית'}</button>
+   <button class="chip ${sel.also.includes(t.id)&&sel.topic!==t.id?'ok':'grey'}" data-mva="${t.id}" ${sel.topic===t.id?'style="opacity:.35"':''}>${sel.also.includes(t.id)&&sel.topic!==t.id?'✓ גם כאן':'גם כאן'}</button></div>`).join('')};
+  const d=modal(`<b style="font-size:18px">שינוי קטגוריה · שאלה ${q.n}</b><div class="small" style="margin:4px 0 8px">"ראשית" היא הקטגוריה שבה השאלה מופיעה. "גם כאן" מציג אותה גם בקטגוריות נוספות. השינוי נשמר לכל הבקרות הבאות של ${f.key==='day'?'שאלון היום':'שאלון הלילה'}.</div><div id="mvbody"></div>
+   <div class="frow" style="margin-top:14px"><button class="btn ghost" id="mvreset" style="font-size:14px">החזר לברירת מחדל</button><button class="btn primary" id="mvok">שמירה</button></div>`);
+  draw();
+  d.addEventListener('click',ev=>{const b=ev.target.closest('[data-mvp],[data-mva]');if(!b)return;ev.stopPropagation();
+    if(b.dataset.mvp){sel.topic=b.dataset.mvp;sel.also=sel.also.filter(x=>x!==sel.topic)}
+    else if(b.dataset.mva!==sel.topic){const k=sel.also.indexOf(b.dataset.mva);if(k>=0)sel.also.splice(k,1);else sel.also.push(b.dataset.mva)}draw()});
+  d.querySelector('#mvreset').onclick=()=>{delete (tov[f.key]||{})[n];saveTov();closeSheet();toast('הוחזר לברירת המחדל');render()};
+  d.querySelector('#mvok').onclick=()=>{tov[f.key]=tov[f.key]||{};if(sel.topic===q.topic&&sel.also.slice().sort().join()===q.also.slice().sort().join())delete tov[f.key][n];else tov[f.key][n]=sel;saveTov();closeSheet();toast('הקטגוריה עודכנה');render()};
+}
 function modal(inner){closeSheet();const d=document.createElement('div');d.id='sheet';d.innerHTML=`<div class="dim" data-act="closesheet"></div><div class="sheet"><div class="grab"></div>${inner}</div>`;document.body.appendChild(d);return d}
 function ask(msg,ok,danger){return new Promise(res=>{const d=modal(`<div style="font-size:16px;line-height:1.5;margin:4px 0 16px">${msg}</div><div class="frow"><button class="btn ghost" id="mno">ביטול</button><button class="btn primary" id="myes" style="${danger?'background:var(--red)':''}">${ok||'אישור'}</button></div>`);
   d.querySelector('#mno').onclick=()=>{closeSheet();res(false)};d.querySelector('#myes').onclick=()=>{closeSheet();res(true)};d.querySelector('.dim').onclick=()=>{closeSheet();res(false)}})}
@@ -277,7 +297,7 @@ function doSearch(){const i=cur(),f=form(i),w=lastQuery.trim();const box=$('#sre
   const score=q=>{const s=norm(q.sub),a=norm(q.sub+' '+q.text),b=norm(q.brief);if(words.every(x=>wre(x).test(s)))return 4;if(words.every(x=>wre(x).test(a)))return 3;if(words.every(x=>a.includes(x)))return 2;if(words.every(x=>(a+' '+b).includes(x)))return 1;return 0};
   const res=f.questions.map(q=>[q,score(q)]).filter(x=>x[1]).sort((x,y)=>y[1]-x[1]||x[0].n-y[0].n);
   lastSearch=res.map(x=>x[0].n);
-  box.innerHTML=`<div class="sec">${res.length} תוצאות</div>`+res.map(([q,s])=>{const a=i.answers[q.n];const t=DATA.topics.find(x=>x.id===q.topic);
+  box.innerHTML=`<div class="sec">${res.length} תוצאות</div>`+res.map(([q,s])=>{const a=i.answers[q.n];const t=DATA.topics.find(x=>x.id===eff(f,q).topic);
     return `<button class="qi" data-go="#q/${i.id}/${q.n}/search"><span class="n">${q.n}</span><span class="t"><b>${hl(q.sub,w)}</b><span>${hl(q.text.length>110?q.text.slice(0,110)+'…':q.text,w)}</span><span style="margin-top:5px"><span class="chip grey">${t.icon} ${esc(t.name)}</span>${s===1?' <span class="chip grey">נמצא בתדריך</span>':''}</span></span>${stIcon[status(a)]}</button>`}).join('');
 }
 
@@ -337,6 +357,8 @@ document.addEventListener('click',e=>{
   switch(d.act){
     case 'back':return back();
     case 'brief':return openBrief();
+    case 'movetopic':return moveSheet();
+    case 'resettopics':return ask('להחזיר את כל השאלות לקטגוריות המקוריות (ביום ובלילה)?','איפוס',true).then(y=>{if(y){tov={day:{},night:{}};saveTov();toast('אופס');render()}});
     case 'closesheet':return closeSheet();
     case 'addward':{const i=cur();i.header.wards.push({name:'',actual:'',hosp:'',sores:''});touch(i);render();const ins=document.querySelectorAll('[data-wf="name"]');ins[ins.length-1].focus();return}
     case 'addteam':team.push({id:'m'+Date.now().toString(36),name:'',role:''});saveTeam();render();{const ins=document.querySelectorAll('[data-tmn]');ins[ins.length-1].focus()}return;
@@ -347,8 +369,8 @@ document.addEventListener('click',e=>{
     case 'clearans':{const i=cur(),n=+parse()[2];const doit=()=>{delete i.answers[n];touch(i);render()};if((i.answers[n]?.text||'').trim())ask('לנקות את התשובה? גם הטקסט שנכתב יימחק.','ניקוי',true).then(y=>y&&doit());else doit();return}
     case 'copyall':return copy(reportText(cur()));
     case 'share':return navigator.share({title:'דוח בקרה',text:reportText(cur())}).catch(()=>{});
-    case 'export':{const blob=new Blob([JSON.stringify({v:1,exported:new Date().toISOString(),team,inspections},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`גיבוי-בקרות-${today()}.json`;document.body.appendChild(a);a.click();a.remove();return}
-    case 'import':{const inp=document.createElement('input');inp.type='file';inp.accept='.json,application/json';inp.onchange=()=>{const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);let add=0;(o.inspections||[]).forEach(x=>{const k=inspections.findIndex(y=>y.id===x.id);if(k<0){inspections.push(x);add++}else if((x.updated||0)>(inspections[k].updated||0)){inspections[k]=x;add++}});(o.team||[]).forEach(m=>{if(!team.some(t=>t.id===m.id))team.push(m)});saveAll();saveTeam();toast(`יובאו ${add} בקרות`);render()}catch(err){toast('קובץ לא תקין')}};r.readAsText(inp.files[0])};inp.click();return}
+    case 'export':{const blob=new Blob([JSON.stringify({v:1,exported:new Date().toISOString(),team,topics:tov,inspections},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`גיבוי-בקרות-${today()}.json`;document.body.appendChild(a);a.click();a.remove();return}
+    case 'import':{const inp=document.createElement('input');inp.type='file';inp.accept='.json,application/json';inp.onchange=()=>{const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);let add=0;(o.inspections||[]).forEach(x=>{const k=inspections.findIndex(y=>y.id===x.id);if(k<0){inspections.push(x);add++}else if((x.updated||0)>(inspections[k].updated||0)){inspections[k]=x;add++}});(o.team||[]).forEach(m=>{if(!team.some(t=>t.id===m.id))team.push(m)});if(o.topics){['day','night'].forEach(k=>{tov[k]=Object.assign({},o.topics[k]||{},tov[k]||{})});saveTov()}saveAll();saveTeam();toast(`יובאו ${add} בקרות`);render()}catch(err){toast('קובץ לא תקין')}};r.readAsText(inp.files[0])};inp.click();return}
   }
 });
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
