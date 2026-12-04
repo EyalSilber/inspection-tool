@@ -75,6 +75,23 @@ mark{background:#FFE58F;border-radius:3px;padding:0 1px;color:inherit}
 .formcard{display:flex;align-items:center;gap:14px;padding:18px;width:100%;text-align:right}
 .hist{display:flex;align-items:center;gap:10px;width:100%;text-align:right}
 .qi .t span.chip{display:inline-flex;margin-right:6px;vertical-align:middle}
+.mbar{display:flex;gap:8px;margin-top:12px}
+.mbar button{flex:1;background:rgba(255,255,255,.16);color:#fff;border-radius:10px;padding:8px 0;font-size:14px;font-weight:600;line-height:1.2;white-space:nowrap}
+.mbar button.cnt{font-size:14px;font-weight:700}
+.mbar button.on{background:#E02424;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.6}}
+#recbar{position:fixed;top:0;left:0;right:0;z-index:30;background:#C81E1E;color:#fff;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;max-width:560px;margin:0 auto;font-size:15px}
+#recbar button{margin-right:auto;background:#fff;color:#C81E1E;border-radius:999px;padding:6px 12px;font-weight:700;font-size:14px}
+.recdot{width:12px;height:12px;border-radius:50%;background:#fff;animation:pulse 1s infinite}
+body.recording{padding-top:44px}body.recording .top{top:44px}
+.mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mth{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#E4E9EE;display:flex;align-items:center;justify-content:center}
+.mth img,.mth video{width:100%;height:100%;object-fit:cover}
+.mth .play{position:absolute;color:#fff;font-size:22px;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.mth .mt{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.55));color:#fff;font-size:11px;padding:10px 6px 4px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mview img,.mview video{width:100%;max-height:52vh;object-fit:contain;border-radius:10px;background:#000}
+select.inp{appearance:auto}
+.frow>.btn{flex:1;width:auto;min-width:0}
 
 .top{padding-top:calc(14px + env(safe-area-inset-top))}</style></head>
 <body><div id="app"></div>
@@ -129,16 +146,107 @@ function top(title,sub,opts={}){
   return `<div class="top"><div class="row">${back}<div class="grow"><h1>${title}</h1>${sub?`<div class="sub">${sub}</div>`:''}</div>${opts.right||''}</div>${opts.extra||''}</div>`;
 }
 
+/* ---------- media (IndexedDB) ---------- */
+const MDB={db:null,
+  open(){if(this.db)return Promise.resolve(this.db);return new Promise((res,rej)=>{const r=indexedDB.open('tr_media',1);r.onupgradeneeded=()=>{const s=r.result.createObjectStore('media',{keyPath:'id'});s.createIndex('insp','insp')};r.onsuccess=()=>{this.db=r.result;res(r.result)};r.onerror=()=>rej(r.error)})},
+  async tx(mode){const db=await this.open();return db.transaction('media',mode).objectStore('media')},
+  async put(m){const s=await this.tx('readwrite');return new Promise((res,rej)=>{const r=s.put(m);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)})},
+  async del(id){const s=await this.tx('readwrite');return new Promise(res=>{const r=s.delete(id);r.onsuccess=()=>res();r.onerror=()=>res()})},
+  async byInsp(insp){const s=await this.tx('readonly');return new Promise(res=>{const r=s.index('insp').getAll(insp);r.onsuccess=()=>res((r.result||[]).sort((a,b)=>a.t-b.t));r.onerror=()=>res([])})},
+  async delInsp(insp){const all=await this.byInsp(insp);for(const m of all)await this.del(m.id)}
+};
+let mediaCache={insp:null,list:[]};
+async function refreshMedia(){const i=cur();if(!i){mediaCache={insp:null,list:[]};return []}try{mediaCache={insp:i.id,list:await MDB.byInsp(i.id)}}catch(e){mediaCache={insp:i.id,list:[]}}return mediaCache.list}
+function mediaFor(n){const i=cur();return (i&&i.media||[]).filter(m=>(m.q||null)===(n||null));return mediaCache.insp===state.id?mediaCache.list.filter(m=>m.q===n):[]}
+const KIND={photo:{ic:'📷',he:'תמונה',pl:'תמונות'},video:{ic:'🎥',he:'סרטון',pl:'סרטונים'},audio:{ic:'🎙️',he:'הקלטה',pl:'הקלטות'}};
+function mediaSummary(list){const c={};list.forEach(m=>c[m.kind]=(c[m.kind]||0)+1);return Object.keys(KIND).filter(k=>c[k]).map(k=>c[k]===1?`${KIND[k].he} אחת`:`${c[k]} ${KIND[k].pl}`).join(', ')}
+const extOf=m=>{const t=(m.mime||'').split(';')[0];return ({'image/jpeg':'jpg','image/png':'png','image/heic':'heic','image/webp':'webp','video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm','audio/mp4':'m4a','audio/webm':'webm','audio/ogg':'ogg','audio/mpeg':'mp3'})[t]||(t.split('/')[1]||'bin')};
+function fileName(m){const i=inspections.find(x=>x.id===m.insp);const d=new Date(m.t);const ts=`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  const base=[(i&&i.header.facility)||'בקרה',m.q?`שאלה${m.q}`:'כללי',KIND[m.kind].he,ts].join('_').replace(/[\\/:*?"<>|\s]+/g,'-');return base+'.'+extOf(m)}
+function curQ(){const p=parse();return p[0]==='q'?+p[2]:null}
+async function addMedia(kind,blob){return saveSheet(kind,blob,curQ())}
+async function addMediaStored(kind,blob){const i=cur();if(!i)return;const m={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),insp:i.id,q:curQ(),kind,mime:blob.type||'',blob,t:Date.now(),name:'',size:blob.size};
+  try{await MDB.put(m);touch(i);await refreshMedia();toast(`${KIND[kind].ic} נשמר${m.q?' · שאלה '+m.q:''}`);render(true)}catch(e){toast('השמירה נכשלה: '+(e.message||e))}}
+function pickCapture(kind){const inp=document.createElement('input');inp.type='file';inp.accept=kind==='photo'?'image/*':'video/*';inp.setAttribute('capture','environment');inp.style.display='none';
+  inp.onchange=()=>{const f=inp.files&&inp.files[0];inp.remove();if(f)addMedia(kind,f)};document.body.appendChild(inp);inp.click()}
+/* audio recorder */
+const REC={mr:null,chunks:[],start:0,timer:null,stream:null,q:null,insp:null};
+async function startRec(){if(REC.mr)return;if(!navigator.mediaDevices||!window.MediaRecorder)return toast('הקלטה לא נתמכת בדפדפן הזה');
+  try{REC.stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){return toast('אין הרשאה למיקרופון')}
+  const mt=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t));
+  REC.mr=mt?new MediaRecorder(REC.stream,{mimeType:mt}):new MediaRecorder(REC.stream);REC.chunks=[];REC.q=curQ();REC.insp=state.id;
+  REC.mr.ondataavailable=e=>{if(e.data&&e.data.size)REC.chunks.push(e.data)};
+  REC.mr.onstop=async()=>{const blob=new Blob(REC.chunks,{type:REC.mr.mimeType||'audio/webm'});REC.stream.getTracks().forEach(t=>t.stop());
+    const q=REC.q,insp=REC.insp,dur=Math.round((Date.now()-REC.start)/1000);
+    REC.mr=null;clearInterval(REC.timer);drawRecBar();render(true);saveSheet('audio',blob,q,insp,dur)};
+  REC.mr.start(1000);REC.start=Date.now();REC.timer=setInterval(drawRecBar,500);drawRecBar()}
+function stopRec(){if(REC.mr&&REC.mr.state!=='inactive')REC.mr.stop()}
+function drawRecBar(){let b=$('#recbar');if(!REC.mr){if(b)b.remove();document.body.classList.remove('recording');return}
+  if(!b){b=document.createElement('div');b.id='recbar';document.body.appendChild(b);document.body.classList.add('recording')}
+  const s=Math.floor((Date.now()-REC.start)/1000);b.innerHTML=`<span class="recdot"></span><b>מקליט ${pad(Math.floor(s/60))}:${pad(s%60)}</b><span class="small" style="color:#fff;opacity:.85">${REC.q?'שאלה '+REC.q:'כללי'}</span><button data-act="recstop">⏹ עצירה ושמירה</button>`}
+window.addEventListener('beforeunload',e=>{if(REC.mr){e.preventDefault();e.returnValue=''}});
+function mediaBar(){const n=mediaCache.insp===state.id?mediaCache.list.length:0;
+  return `<div class="mbar"><button data-act="cap-photo" aria-label="צילום">📷 צילום</button><button data-act="cap-video" aria-label="וידאו">🎥 וידאו</button><button data-act="${REC.mr?'recstop':'rec'}" aria-label="הקלטה" class="${REC.mr?'on':''}">${REC.mr?'⏹ עצירה':'🎙️ הקלטה'}</button></div>`}
+let pending=null;
+function saveSheet(kind,blob,q,insp,dur){const i=inspections.find(x=>x.id===(insp||state.id));if(!i)return;const f=form(i);
+  const m={kind,blob,mime:blob.type||'',t:Date.now(),q:q||null,insp:i.id,dur};pending=m;
+  const opts=['<option value="">כללי (ללא שאלה)</option>'].concat(f.questions.map(x=>`<option value="${x.n}" ${m.q===x.n?'selected':''}>${x.n}. ${esc(x.sub)}</option>`)).join('');
+  const d=modal(`<b style="font-size:17px">${KIND[kind].ic} ${KIND[kind].he} חדשה${dur?` · ${pad(Math.floor(dur/60))}:${pad(dur%60)}`:''}</b>
+   <div class="mview" style="margin-top:10px">${thumb(m,true)}</div>
+   <div class="f" style="margin-top:12px"><label class="lbl">שיוך לשאלה</label><select class="inp" id="svq">${opts}</select></div>
+   <div class="f"><label class="lbl">הערה</label><textarea class="inp" id="svnote" style="min-height:70px" placeholder="למשל: חדר 12, ברז במקלחת"></textarea></div>
+   <div class="small" style="margin:0 0 12px;line-height:1.5">בלחיצה על "שמירה לטלפון" בחר ${kind==='audio'?'"שמור בקבצים" או Google Drive':'"שמור תמונה/סרטון" (אייפון) או גלריה (אנדרואיד)'}. השיוך וההערה יופיעו בשאלה ובדוח.<br>שם הקובץ: <b id="svfn">${esc(fileName(m))}</b></div>
+   <div class="frow"><button class="btn ghost danger" id="svdrop" style="border-color:var(--red)">מחיקה</button><button class="btn primary" id="svok" style="flex:2">💾 שמירה לטלפון</button></div>`);
+  const dim=d.querySelector('.dim');dim.removeAttribute('data-act');dim.onclick=e=>e.stopPropagation();
+  d.querySelector('#svq').onchange=e=>{m.q=e.target.value?+e.target.value:null;d.querySelector('#svfn').textContent=fileName(m)};
+  d.querySelector('#svok').onclick=async()=>{const note=d.querySelector('#svnote').value.trim();const ok=await shareFiles([m]);if(ok===false)return;
+    i.media=i.media||[];i.media.push({kind,q:m.q,t:m.t,file:fileName(m),note,dur:dur||null});touch(i);pending=null;closeSheet();freeUrls();render(true)};
+  d.querySelector('#svdrop').onclick=()=>{ask(`לוותר על ה${KIND[kind].he} בלי לשמור?`,'מחיקה',true).then(y=>{if(y){pending=null;freeUrls();render(true)}else saveSheet(kind,blob,m.q,insp,dur)})};
+}
+let urls=[];function ourl(b){const u=URL.createObjectURL(b);urls.push(u);return u}
+function freeUrls(){urls.forEach(u=>URL.revokeObjectURL(u));urls=[]}
+function thumb(m,big){const u=ourl(m.blob);if(m.kind==='photo')return `<img src="${u}" alt="">`;if(m.kind==='video')return `<video src="${u}#t=0.1" muted playsinline preload="metadata"${big?' controls':''}></video>${big?'':'<span class="play">▶</span>'}`;return big?`<audio src="${u}" controls style="width:100%"></audio>`:`<span style="font-size:30px">🎙️</span>`}
+function mediaStrip(n){const l=mediaFor(n);if(!l.length)return '';return `<div class="lbl" style="margin-top:14px">📎 קבצים ששויכו (${l.length})</div>`+l.map(x=>`<div class="det note" style="margin-top:6px"><b>${KIND[x.kind].ic} ${KIND[x.kind].he} · ${new Date(x.t).toTimeString().slice(0,5)}</b>${x.note?' – '+esc(x.note):''}<div class="small" style="margin-top:2px">${esc(x.file)}</div></div>`).join('');if(!l.length)return '';return `<div class="lbl" style="margin-top:14px">📎 קבצים מצורפים (${l.length})</div><div class="mgrid">${l.map(m=>`<button class="mth" data-mview="${m.id}">${thumb(m)}<span class="mt">${new Date(m.t).toTimeString().slice(0,5)}</span></button>`).join('')}</div>`}
+function vMedia(){const i=cur(),f=form(i);const l=mediaCache.list;
+  const groups={};l.forEach(m=>{const k=m.q||0;(groups[k]=groups[k]||[]).push(m)});
+  const keys=Object.keys(groups).map(Number).sort((a,b)=>(a||1e9)-(b||1e9));
+  const tot=l.reduce((s,m)=>s+(m.size||0),0);
+  app.innerHTML=top('קבצים מהבקרה',`${l.length} קבצים · ${(tot/1048576).toFixed(1)} MB`,{extra:mediaBar()})+`<div class="wrap">
+  ${l.length?keys.map(k=>`<div class="sec">${k?`שאלה ${k} · ${esc(qmap(f)[k].sub)}`:'כללי (לא מקושר לשאלה)'}</div><div class="mgrid" style="margin-bottom:8px">${groups[k].map(m=>`<button class="mth" data-mview="${m.id}">${thumb(m)}<span class="mt">${new Date(m.t).toTimeString().slice(0,5)}${m.name?' · '+esc(m.name):''}</span></button>`).join('')}</div>`).join(''):'<div class="empty">עדיין אין קבצים בבקרה הזו. אפשר לצלם או להקליט מהכפתורים למעלה בכל מסך.</div>'}
+  <div class="card small" style="margin-top:14px;line-height:1.5">הקבצים נשמרים בתוך הכלי בטלפון הזה בלבד, ואינם נכללים בקובץ הגיבוי. בסוף הבקרה מומלץ ללחוץ "שמירת הכל לטלפון".</div></div>
+  ${l.length?`<div class="bottom"><button class="btn primary" data-act="saveallmedia">💾 שמירת הכל לטלפון</button></div>`:''}`}
+async function shareFiles(list){const files=list.map(m=>new File([m.blob],fileName(m),{type:(m.mime||'').split(';')[0]||'application/octet-stream'}));
+  if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files});toast('נשמר');return true}catch(e){if(e.name==='AbortError')return false}}
+  for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();await new Promise(r=>setTimeout(r,400))}toast('הקובץ הורד לתיקיית ההורדות');return true}
+function mediaViewer(id){const m=mediaCache.list.find(x=>x.id===id);if(!m)return;const i=cur(),f=form(i);
+  const opts=['<option value="">כללי (ללא שאלה)</option>'].concat(f.questions.map(q=>`<option value="${q.n}" ${m.q===q.n?'selected':''}>${q.n}. ${esc(q.sub)}</option>`)).join('');
+  const d=modal(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:17px">${KIND[m.kind].ic} ${KIND[m.kind].he} · ${new Date(m.t).toTimeString().slice(0,5)}${m.dur?` · ${pad(Math.floor(m.dur/60))}:${pad(m.dur%60)}`:''}</b><button style="font-size:22px;color:var(--mut2)" data-act="closesheet">✕</button></div>
+   <div class="mview">${thumb(m,true)}</div>
+   <div class="f" style="margin-top:12px"><label class="lbl">תיאור</label><input class="inp" id="mvname" value="${esc(m.name||'')}" placeholder="למשל: חדר 12, ברז במקלחת"></div>
+   <div class="f"><label class="lbl">מקושר לשאלה</label><select class="inp" id="mvq">${opts}</select></div>
+   <div class="frow"><button class="btn ghost danger" id="mvdel" style="border-color:var(--red)">מחיקה</button><button class="btn ghost" id="mvshare">שמירה לטלפון</button><button class="btn primary" id="mvok">סגירה</button></div>`);
+  const saveMeta=async()=>{m.name=d.querySelector('#mvname').value.trim();const v=d.querySelector('#mvq').value;m.q=v?+v:null;await MDB.put(m)};
+  d.querySelector('#mvok').onclick=async()=>{await saveMeta();closeSheet();await refreshMedia();render(true)};
+  d.querySelector('#mvshare').onclick=async()=>{await saveMeta();shareFiles([m])};
+  d.querySelector('#mvdel').onclick=()=>ask(`למחוק את ה${KIND[m.kind].he}? לא ניתן לשחזר.`,'מחיקה',true).then(async y=>{if(y){await MDB.del(m.id);await refreshMedia();render(true)}else mediaViewer(id)});
+}
+
 /* ---------- router ---------- */
 function go(h){if(location.hash===h)render();else location.hash=h}
 window.addEventListener('hashchange',render);
 function parse(){const h=location.hash.replace(/^#\/?/,'');const p=h.split('/').map(decodeURIComponent);return p}
-function render(){
-  closeSheet();
+function render(keepScroll){
+  if(keepScroll!==true)closeSheet();if(!pending)freeUrls();
   const p=parse();
-  if(p[0]&&p[0]!=='start'&&p[0]!=='team'&&p[0]!=='history'){state.id=p[1];if(!cur()){location.hash='';return}}
-  window.scrollTo(0,0);
+  if(p[0]&&p[0]!=='start'&&p[0]!=='team'&&p[0]!=='history'){state.id=p[1];if(!cur()){location.hash='';return}}else state.id=null;
+  const sy=window.scrollY;
+  draw(p);
+  if(keepScroll===true)window.scrollTo(0,sy);else window.scrollTo(0,0);
+  const t=document.querySelector('#app .top');if(t&&state.id&&p[0]&&!['start','team','history','media'].includes(p[0])&&!t.querySelector('.mbar'))t.insertAdjacentHTML('beforeend',mediaBar());
+}
+function draw(p){
   switch(p[0]){
+    case 'media':return go(`#home/${p[1]}`);
     case 'details':return vDetails();
     case 'home':return vHome();
     case 'topic':return vTopic(p[2]);
@@ -148,13 +256,14 @@ function render(){
     case 'report':return vReport();
     case 'team':return vTeam();
     case 'history':return vEntry(true);
-    default:return vEntry(false);
+    default:state.id=null;return vEntry(false);
   }
 }
 function back(){const p=parse();
   if(p[0]==='q'){const c=p[3]||'';if(c==='search')return go(`#search/${p[1]}`);if(c==='all')return go(`#report/${p[1]}`);if(c)return go(`#topic/${p[1]}/${c}`);return go(`#home/${p[1]}`)}
   if(['topic','search','finish','details'].includes(p[0]))return go(p[0]==='details'&&!cur().started?'#':`#home/${p[1]}`);
   if(p[0]==='report')return go(`#finish/${p[1]}`);
+  if(p[0]==='media')return history.length>1?history.back():go(`#home/${p[1]}`);
   if(p[0]==='team')return history.back();
   go('#');
 }
@@ -252,6 +361,7 @@ function vQuestion(n,ctx){
   <div style="font-size:17px;font-weight:600;line-height:1.5;margin:4px 2px 14px;white-space:pre-wrap">${esc(q.text)}</div>${opts}
   ${showText?`<label class="lbl" style="margin-top:8px">${needsText(a.opt)?'פירוט הממצא':'הערה'}</label><textarea class="inp" id="qtext" placeholder="${needsText(a.opt)?'מה לא מתקיים ולמה…':'הערה חופשית…'}">${esc(a.text||'')}</textarea><div class="small" id="qcount" style="margin-top:4px">${(a.text||'').length} תווים</div>`
    :`<button class="link" style="margin-top:4px" data-act="opennote">＋ הוסף הערה</button>`}
+  ${mediaStrip(n)}
   <div style="margin-top:16px;display:flex;gap:16px;flex-wrap:wrap;align-items:center">${a.opt?`<button class="small" style="text-decoration:underline" data-act="clearans">ניקוי תשובה</button>`:''}<button class="small" style="text-decoration:underline" data-act="movetopic">📂 שינוי קטגוריה (${esc(DATA.topics.find(x=>x.id===eff(f,q).topic).name)})</button></div>
   </div><div class="bottom">${prev?`<button class="btn ghost" data-go="#q/${i.id}/${prev.n}/${ctx||''}">→ הקודמת</button>`:`<button class="btn ghost" data-act="back">→ לרשימה</button>`}${next?`<button class="btn primary" data-go="#q/${i.id}/${next.n}/${ctx||''}">הבאה ←</button>`:`<button class="btn primary" data-act="back">סיום הנושא ✓</button>`}</div>`;
   const ta=$('#qtext');if(ta){ta.addEventListener('input',()=>{const A=i.answers[n]=i.answers[n]||{};A.text=ta.value;$('#qcount').textContent=ta.value.length+' תווים';touch(i)});if(a.focus){ta.focus();delete a.focus}}
@@ -326,7 +436,8 @@ function reportText(i){const f=form(i),h=i.header,L=[];
   const ws=h.wards.filter(w=>w.name||w.actual||w.hosp||w.sores);
   if(ws.length){L.push('תפוסה:');ws.forEach(w=>L.push(`- ${w.name||'מחלקה'}: מטופלים בפועל ${w.actual||'-'}, מאושפזים בבי"ח כללי ${w.hosp||'-'}, פצעי לחץ ${w.sores||'-'}`))}
   chStats(i).forEach(s=>{L.push('');L.push(`פרק ${s.c.i}: ${s.c.name} (${s.done}/${s.total} נענו)`);L.push('────────────');
-    s.c.qs.forEach(n=>{const q=qmap(f)[n],a=i.answers[n]||{};L.push(`${n}. ${q.sub}`);L.push(`תשובה: ${a.opt||'לא נענתה'}`);if(a.text&&a.text.trim())L.push(`${needsText(a.opt)?'פירוט':'הערה'}: ${a.text.trim()}`);L.push('')})});
+    s.c.qs.forEach(n=>{const q=qmap(f)[n],a=i.answers[n]||{};L.push(`${n}. ${q.sub}`);L.push(`תשובה: ${a.opt||'לא נענתה'}`);if(a.text&&a.text.trim())L.push(`${needsText(a.opt)?'פירוט':'הערה'}: ${a.text.trim()}`);const md=mediaFor(n);md.forEach(x=>L.push(`מצורף: ${KIND[x.kind].he} – ${x.file}${x.note?' – '+x.note:''}`));L.push('')})});
+  const gm=mediaFor(null);if(gm.length){L.push('');L.push('קבצים כלליים');L.push('────────────');gm.forEach(x=>L.push(`${KIND[x.kind].he} – ${x.file}${x.note?' – '+x.note:''}`))}
   return L.join('\n').replace(/\n{3,}/g,'\n\n');
 }
 function vReport(){const i=cur(),f=form(i),h=i.header;
@@ -336,14 +447,16 @@ function vReport(){const i=cur(),f=form(i),h=i.header;
     s.c.qs.forEach(n=>{const q=qmap(f)[n],a=i.answers[n]||{};const st=status(a);const cls=st==='ok'?'ok':st==='bad'?'miss':'grey';
       body+=`<div class="rq"><div style="display:flex;gap:8px;align-items:baseline"><b style="color:var(--pri);min-width:24px">${n}.</b><div style="flex:1;min-width:0"><b style="font-size:15px">${esc(q.sub)}</b><div style="font-size:13px;color:var(--mut);line-height:1.45;margin-top:2px">${esc(q.text)}</div>
       <div style="margin-top:7px;display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="small">תשובה:</span><span class="chip ${cls}" style="font-size:13px">${esc(a.opt||'לא נענתה')}</span>${a.opt?`<button class="link" style="font-size:12.5px;margin-right:auto" data-go="#q/${i.id}/${n}/all">עריכה</button>`:''}</div>
+      ${mediaFor(n).map(x=>`<div class="small" style="margin-top:5px">📎 ${KIND[x.kind].he}${x.note?' – '+esc(x.note):''} <span style="opacity:.75">(${esc(x.file)})</span></div>`).join('')}
       ${a.text&&a.text.trim()?`<div class="det ${needsText(a.opt)?'':'note'}"><b>${needsText(a.opt)?'פירוט':'הערה'}:</b> ${esc(a.text.trim())}</div><button class="link" style="font-size:12.5px;margin-top:4px" data-copyq="${n}">📋 העתק פירוט</button>`:''}</div></div></div>`})});
+  const gm=mediaFor(null);if(gm.length)body+=`<div class="rch"><b>קבצים כלליים</b><span style="font-size:12.5px;opacity:.9">${gm.length}</span></div>`+gm.map(x=>`<div class="small" style="padding:6px 0">📎 ${KIND[x.kind].he} · ${new Date(x.t).toTimeString().slice(0,5)}${x.note?' – '+esc(x.note):''} <span style="opacity:.75">(${esc(x.file)})</span></div>`).join('');
   app.innerHTML=top('דוח לפי הטופס המקורי','מוכן להעתקה לטופס המקוון')+`<div class="wrap" style="padding-top:10px"><div class="card" style="padding:12px">${body}</div></div>
   <div class="bottom">${navigator.share?'<button class="btn ghost" data-act="share">שתף</button>':''}<button class="btn primary" data-act="copyall">📋 העתק הכל</button></div>`;
 }
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const el=e.target.closest('[data-go],[data-act],[data-new],[data-open],[data-del],[data-opt],[data-tm],[data-wdel],[data-tmdel],[data-copyq]');if(!el)return;
+  const el=e.target.closest('[data-go],[data-act],[data-new],[data-open],[data-del],[data-opt],[data-tm],[data-wdel],[data-tmdel],[data-copyq],[data-mview]');if(!el)return;
   const d=el.dataset;
   if(d.go)return go(d.go);
   if(d.new)return newInspection(d.new);
@@ -353,11 +466,17 @@ document.addEventListener('click',e=>{
   if(d.tm){const i=cur();const t=i.header.team;const k=t.indexOf(d.tm);if(k>=0)t.splice(k,1);else t.push(d.tm);touch(i);return render()}
   if(d.wdel!=null){const i=cur();i.header.wards.splice(+d.wdel,1);touch(i);return render()}
   if(d.tmdel!=null){const m=team[+d.tmdel];ask(`להסיר את <b>${esc(m.name||'איש הצוות')}</b> מהרשימה?`,'הסרה',true).then(y=>{if(y){team.splice(+d.tmdel,1);saveTeam();render()}});return}
+  if(d.mview)return mediaViewer(d.mview);
   if(d.copyq){const a=cur().answers[d.copyq];return copy((a.text||'').trim())}
   switch(d.act){
     case 'back':return back();
     case 'brief':return openBrief();
     case 'movetopic':return moveSheet();
+    case 'cap-photo':return pickCapture('photo');
+    case 'cap-video':return pickCapture('video');
+    case 'rec':return startRec();
+    case 'recstop':return stopRec();
+    case 'saveallmedia':return shareFiles(mediaCache.list);
     case 'resettopics':return ask('להחזיר את כל השאלות לקטגוריות המקוריות (ביום ובלילה)?','איפוס',true).then(y=>{if(y){tov={day:{},night:{}};saveTov();toast('אופס');render()}});
     case 'closesheet':return closeSheet();
     case 'addward':{const i=cur();i.header.wards.push({name:'',actual:'',hosp:'',sores:''});touch(i);render();const ins=document.querySelectorAll('[data-wf="name"]');ins[ins.length-1].focus();return}
