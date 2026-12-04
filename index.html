@@ -311,6 +311,7 @@ function vEntry(all){
   <div class="card" style="margin-top:18px"><b>גיבוי</b><div class="small" style="margin:4px 0 10px">הבקרות נשמרות בדפדפן של המכשיר הזה. מומלץ לגבות מדי פעם לקובץ.</div>
   <div class="frow"><button class="btn ghost" style="padding:10px;font-size:14px" data-act="export">ייצוא גיבוי</button><button class="btn ghost" style="padding:10px;font-size:14px" data-act="import">ייבוא גיבוי</button></div>
   <button class="link" style="margin-top:10px" data-go="#team">ניהול רשימת צוות הבקרה</button>
+  <div class="small" style="margin-top:10px;opacity:.7">גרסה 14</div>
   ${Object.keys(tov.day||{}).length+Object.keys(tov.night||{}).length?`<div style="margin-top:10px"><span class="small">שאלות שהועברו קטגוריה: ${Object.keys(tov.day||{}).length} ביום, ${Object.keys(tov.night||{}).length} בלילה · </span><button class="link" data-act="resettopics">איפוס לברירת מחדל</button></div>`:''}</div></div>`;
 }
 function newInspection(fk){
@@ -527,6 +528,6 @@ document.addEventListener('change',e=>{const d=e.target.dataset;if(d.h==='end'||
 render();
 })();
 </script>
-<script>if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+<script>if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update()})}).catch(()=>{});let had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!window.__rl){window.__rl=1;location.reload()}had=true})}
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}</script>
 </body></html>
