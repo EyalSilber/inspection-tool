@@ -93,6 +93,8 @@ body.recording{padding-top:44px}body.recording .top{top:44px}
 select.inp{appearance:auto}
 .frow>.btn{flex:1;width:auto;min-width:0}
 .pvth{width:52px;height:52px;border-radius:8px;background:#9AA5B1 center/cover no-repeat;flex:none;display:flex;align-items:center;justify-content:center}
+.st.s-part{background:#F59E0B}
+.det.warn{border-right-color:#F59E0B}
 
 .top{padding-top:calc(14px + env(safe-area-inset-top))}</style></head>
 <body><div id="app"></div>
@@ -133,8 +135,8 @@ function qmap(f){if(!f._m){f._m={};f.questions.forEach(q=>f._m[q.n]=q)}return f.
 const needsText=o=>o&&!FULL.includes(o);
 function ansOf(i,n){return i.answers[n]||null}
 function isAnswered(a){return !!(a&&a.opt)}
-function status(a){if(!a||!a.opt)return 'none';if(a.opt==='לא רלוונטי')return 'na';return FULL.includes(a.opt)?'ok':'bad'}
-const stIcon={ok:'<span class="st s-ok">✓</span>',bad:'<span class="st s-bad">!</span>',na:'<span class="st s-na">–</span>',none:'<span class="st s-none"></span>'};
+function status(a){if(!a||!a.opt)return 'none';if(a.opt==='לא רלוונטי')return 'na';if(/תנאי סף|לא תקין/.test(a.opt))return 'thr';return FULL.includes(a.opt)?'ok':'bad'}
+const stIcon={ok:'<span class="st s-ok">✓</span>',bad:'<span class="st s-part">!</span>',thr:'<span class="st s-bad">!</span>',na:'<span class="st s-na">–</span>',none:'<span class="st s-none"></span>'};
 function chStats(i){const f=form(i);return f.chapters.map(c=>({c,total:c.qs.length,done:c.qs.filter(n=>isAnswered(i.answers[n])).length}))}
 function topicQs(f,t){return{prim:f.questions.filter(q=>eff(f,q).topic===t),also:f.questions.filter(q=>{const e=eff(f,q);return e.topic!==t&&e.also.includes(t)})}}
 function topicsFor(f){return DATA.topics.filter(t=>{const x=topicQs(f,t.id);return x.prim.length+x.also.length>0})}
@@ -351,7 +353,7 @@ function vEntry(all){
   <div class="card" style="margin-top:18px"><b>גיבוי</b><div class="small" style="margin:4px 0 10px">הבקרות נשמרות בדפדפן של המכשיר הזה. מומלץ לגבות מדי פעם לקובץ.</div>
   <div class="frow"><button class="btn ghost" style="padding:10px;font-size:14px" data-act="export">ייצוא גיבוי</button><button class="btn ghost" style="padding:10px;font-size:14px" data-act="import">ייבוא גיבוי</button></div>
   <button class="link" style="margin-top:10px" data-go="#team">ניהול רשימת צוות הבקרה</button>
-  <div class="small" style="margin-top:10px;opacity:.7">גרסה 18</div>
+  <div class="small" style="margin-top:10px;opacity:.7">גרסה 20</div>
   ${Object.keys(tov.day||{}).length+Object.keys(tov.night||{}).length?`<div style="margin-top:10px"><span class="small">שאלות שהועברו קטגוריה: ${Object.keys(tov.day||{}).length} ביום, ${Object.keys(tov.night||{}).length} בלילה · </span><button class="link" data-act="resettopics">איפוס לברירת מחדל</button></div>`:''}</div></div>`;
 }
 function newInspection(fk){
@@ -510,11 +512,11 @@ function vReport(){const i=cur(),f=form(i),h=i.header;
   const ws=h.wards.filter(w=>w.name||w.actual);
   let body=`<div style="background:#F8FAFC;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.65;margin-bottom:6px"><b style="font-size:15.5px">${esc(h.facility||'')} · ${esc(f.name)}</b><br>${fmtDate(h.date)} · כניסה ${esc(h.entry||'--:--')} · סיום ${esc(h.end||'--:--')}<br>צוות: ${esc(teamText(h)||'-')}<br>נוכחים: ${esc(h.attendees||'-')}${ws.length?'<br>תפוסה: '+ws.map(w=>`${esc(w.name||'מחלקה')} – ${esc(w.actual||'-')} (בבי״ח ${esc(w.hosp||'-')}, פצעי לחץ ${esc(w.sores||'-')})`).join(' · '):''}</div>`;
   chStats(i).forEach(s=>{body+=`<div class="rch"><b>פרק ${s.c.i} · ${esc(shortCh(s.c.name))}</b><span style="font-size:12.5px;opacity:.9">${s.done}/${s.total} נענו</span></div>`;
-    s.c.qs.forEach(n=>{const q=qmap(f)[n],a=i.answers[n]||{};const st=status(a);const cls=st==='ok'?'ok':st==='bad'?'miss':'grey';
+    s.c.qs.forEach(n=>{const q=qmap(f)[n],a=i.answers[n]||{};const st=status(a);const cls=st==='ok'?'ok':st==='thr'?'miss':st==='bad'?'amb':'grey';
       body+=`<div class="rq"><div style="display:flex;gap:8px;align-items:baseline"><b style="color:var(--pri);min-width:24px">${n}.</b><div style="flex:1;min-width:0"><b style="font-size:15px">${esc(q.sub)}</b><div style="font-size:13px;color:var(--mut);line-height:1.45;margin-top:2px">${esc(q.text)}</div>
       <div style="margin-top:7px;display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="small">תשובה:</span><span class="chip ${cls}" style="font-size:13px">${esc(a.opt||'לא נענתה')}</span>${a.opt?`<button class="link" style="font-size:12.5px;margin-right:auto" data-go="#q/${i.id}/${n}/all">עריכה</button>`:''}</div>
       ${mediaFor(n).map(x=>`<div class="small" style="margin-top:5px">📎 ${KIND[x.kind].he}${x.note?' – '+esc(x.note):''} <span style="opacity:.75">(${esc(x.file)})</span></div>`).join('')}
-      ${a.text&&a.text.trim()?`<div class="det ${needsText(a.opt)?'':'note'}"><b>${needsText(a.opt)?'פירוט':'הערה'}:</b> ${esc(a.text.trim())}</div><button class="link" style="font-size:12.5px;margin-top:4px" data-copyq="${n}">📋 העתק פירוט</button>`:''}</div></div></div>`})});
+      ${a.text&&a.text.trim()?`<div class="det ${needsText(a.opt)?(st==='thr'?'':'warn'):'note'}"><b>${needsText(a.opt)?'פירוט':'הערה'}:</b> ${esc(a.text.trim())}</div><button class="link" style="font-size:12.5px;margin-top:4px" data-copyq="${n}">📋 העתק פירוט</button>`:''}</div></div></div>`})});
   const gm=mediaFor(null);if(gm.length)body+=`<div class="rch"><b>קבצים כלליים</b><span style="font-size:12.5px;opacity:.9">${gm.length}</span></div>`+gm.map(x=>`<div class="small" style="padding:6px 0">📎 ${KIND[x.kind].he} · ${new Date(x.t).toTimeString().slice(0,5)}${x.note?' – '+esc(x.note):''} <span style="opacity:.75">(${esc(x.file)})</span></div>`).join('');
   app.innerHTML=top('דוח לפי הטופס המקורי','מוכן להעתקה לטופס המקוון')+`<div class="wrap" style="padding-top:10px"><div class="card" style="padding:12px">${body}</div></div>
   <div class="bottom">${navigator.share?'<button class="btn ghost" data-act="share">שתף</button>':''}<button class="btn primary" data-act="copyall">📋 העתק הכל</button></div>`;
