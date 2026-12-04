@@ -97,6 +97,7 @@ select.inp{appearance:auto}
 .det.warn{border-right-color:#F59E0B}
 
 .drg{cursor:default;user-select:none;align-items:center;padding-top:6px;padding-bottom:6px}.drg .t{align-self:center}.drg .hdl{font-size:22px;color:var(--mut);padding:6px 10px;touch-action:none;cursor:grab}.drg.dragging{box-shadow:0 6px 18px rgba(0,0,0,.18);background:var(--pri-l);position:relative;z-index:5}
+.drg{flex-wrap:wrap}.drg .drt{flex:1;cursor:pointer}.drg .drt>span{font-size:12.5px;color:var(--pri)}.drx{flex-basis:100%;border-top:1px solid #E4E7EB;padding-top:8px;margin-top:4px;font-size:14px;line-height:1.55}.drbt{white-space:pre-wrap;margin-top:8px;font-size:13.5px;background:#F7F9FA;border-radius:8px;padding:8px}
 
 .top{padding-top:calc(14px + env(safe-area-inset-top))}</style></head>
 <body><div id="app"></div>
@@ -357,7 +358,7 @@ function vEntry(all){
   <div class="card" style="margin-top:18px"><b>גיבוי</b><div class="small" style="margin:4px 0 10px">הבקרות נשמרות בדפדפן של המכשיר הזה. מומלץ לגבות מדי פעם לקובץ.</div>
   <div class="frow"><button class="btn ghost" style="padding:10px;font-size:14px" data-act="export">ייצוא גיבוי</button><button class="btn ghost" style="padding:10px;font-size:14px" data-act="import">ייבוא גיבוי</button></div>
   <button class="link" style="margin-top:10px" data-go="#team">ניהול רשימת צוות הבקרה</button>
-  <div class="small" style="margin-top:10px;opacity:.7">גרסה 23</div>
+  <div class="small" style="margin-top:10px;opacity:.7">גרסה 24</div>
   ${Object.keys(tov.day||{}).length+Object.keys(tov.night||{}).length?`<div style="margin-top:10px"><span class="small">שאלות שהועברו קטגוריה: ${Object.keys(tov.day||{}).length} ביום, ${Object.keys(tov.night||{}).length} בלילה · </span><button class="link" data-act="resettopics">איפוס לברירת מחדל</button></div>`:''}</div></div>`;
 }
 function newInspection(fk){
@@ -418,13 +419,15 @@ function vTopic(tid){
   const i=cur(),f=form(i),t=DATA.topics.find(x=>x.id===tid);const x=topicQs(f,tid);
   const all=[...x.prim,...x.also];const a=all.filter(q=>isAnswered(i.answers[q.n])).length;
   if(reorderMode){
-    const row=q=>`<div class="qi drg" data-n="${q.n}"><span class="n">${q.n}</span><span class="t"><b>${esc(q.sub)}</b></span><span class="hdl" aria-label="גרירה">☰</span></div>`;
+    const row=q=>`<div class="qi drg" data-n="${q.n}"><span class="n">${q.n}</span><span class="t drt"><b>${esc(q.sub)}</b><span>הקש לפרטים ▾</span></span><span class="hdl" aria-label="גרירה">☰</span><div class="drx" hidden><div class="drq">${esc(q.text)}</div><div class="small" style="margin:6px 0">${esc(shortCh(f.chapters[q.ch-1].name))}${q.thr?' · תנאי סף':''} · ${q.opts.map(esc).join(' / ')}</div>${q.brief?`<button class="chip grey drb">? תדריך</button><div class="drbt" hidden>${esc(q.brief).replace(/אי עמידה בתנאי סף:/g,'<span class="thr">אי עמידה בתנאי סף:</span>')}</div>`:'<div class="small">אין תדריך לשאלה זו.</div>'}</div></div>`;
     app.innerHTML=top(`${t.icon} ${esc(t.name)}`,'עריכת סדר השאלות')+`<div class="wrap"><div class="hint" style="font-size:13.5px;color:var(--mut);margin-bottom:10px">גרור את הסימן ☰ כדי לשנות את מיקום השאלה</div>
     <div class="sortl" data-grp="p">${x.prim.map(row).join('')}</div>
     ${x.also.length?`<div class="sec" style="margin-top:14px">מופיעות גם כאן (נושא ראשי אחר)</div><div class="sortl" data-grp="a">${x.also.map(row).join('')}</div>`:''}
     <div class="frow" style="display:flex;gap:8px;margin-top:16px"><button class="btn primary" style="flex:1" id="ordDone">✓ סיום עריכה</button><button class="btn ghost" style="flex:1" id="ordReset">איפוס לסדר המקורי</button></div></div>`;
     const persist=()=>{const ns=[...app.querySelectorAll('.drg')].map(e=>+e.dataset.n);(qord[f.key]=qord[f.key]||{})[tid]=ns;saveQord()};
     app.querySelectorAll('.sortl').forEach(l=>makeSortable(l,persist));
+    app.querySelectorAll('.drg .drt').forEach(t=>t.onclick=()=>{const x=t.parentNode.querySelector('.drx');x.hidden=!x.hidden;t.lastElementChild.textContent=x.hidden?'הקש לפרטים ▾':'הסתר ▴'});
+    app.querySelectorAll('.drb').forEach(b=>b.onclick=()=>{const d=b.nextElementSibling;d.hidden=!d.hidden});
     document.getElementById('ordDone').onclick=()=>{reorderMode=false;vTopic(tid)};
     document.getElementById('ordReset').onclick=()=>{if(qord[f.key])delete qord[f.key][tid];saveQord();toast('הסדר אופס');vTopic(tid)};
     return}
