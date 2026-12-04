@@ -195,7 +195,7 @@ function saveSheet(kind,blob,q,insp,dur){const i=inspections.find(x=>x.id===(ins
    <div class="mview" style="margin-top:10px">${thumb(m,true)}</div>
    <div class="f" style="margin-top:12px"><label class="lbl">שיוך לשאלה</label><select class="inp" id="svq">${opts}</select></div>
    <div class="f"><label class="lbl">הערה</label><textarea class="inp" id="svnote" style="min-height:70px" placeholder="למשל: חדר 12, ברז במקלחת"></textarea></div>
-   <div class="small" style="margin:0 0 12px;line-height:1.5">בלחיצה על "שמירה לטלפון" בחר ${kind==='audio'?'"שמור בקבצים" או Google Drive':'"שמור תמונה/סרטון" (אייפון) או גלריה (אנדרואיד)'}. השיוך וההערה יופיעו בשאלה ובדוח.<br>שם הקובץ: <b id="svfn">${esc(fileName(m))}</b></div>
+   <div class="small" style="margin:0 0 12px;line-height:1.5">${/iPhone|iPad|iPod/.test(navigator.userAgent)?`בלחיצה על "שמירה לטלפון" בחר ${kind==='audio'?'"שמור בקבצים"':'"שמור תמונה/סרטון"'}.`:`הקובץ יישמר ישירות בטלפון${kind==='audio'?' (תיקיית Download / הקלטות בקבצים שלי)':' ויופיע בגלריה באלבום Download'}.`} השיוך וההערה יופיעו בשאלה ובדוח.<br>שם הקובץ: <b id="svfn">${esc(fileName(m))}</b></div>
    <div class="frow"><button class="btn ghost danger" id="svdrop" style="border-color:var(--red)">מחיקה</button><button class="btn primary" id="svok" style="flex:2">💾 שמירה לטלפון</button></div>`);
   const dim=d.querySelector('.dim');dim.removeAttribute('data-act');dim.onclick=e=>e.stopPropagation();
   d.querySelector('#svq').onchange=e=>{m.q=e.target.value?+e.target.value:null;d.querySelector('#svfn').textContent=fileName(m)};
@@ -216,8 +216,9 @@ function vMedia(){const i=cur(),f=form(i);const l=mediaCache.list;
   <div class="card small" style="margin-top:14px;line-height:1.5">הקבצים נשמרים בתוך הכלי בטלפון הזה בלבד, ואינם נכללים בקובץ הגיבוי. בסוף הבקרה מומלץ ללחוץ "שמירת הכל לטלפון".</div></div>
   ${l.length?`<div class="bottom"><button class="btn primary" data-act="saveallmedia">💾 שמירת הכל לטלפון</button></div>`:''}`}
 async function shareFiles(list){const files=list.map(m=>new File([m.blob],fileName(m),{type:(m.mime||'').split(';')[0]||'application/octet-stream'}));
-  if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files});toast('נשמר');return true}catch(e){if(e.name==='AbortError')return false}}
-  for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();await new Promise(r=>setTimeout(r,400))}toast('הקובץ הורד לתיקיית ההורדות');return true}
+  const iOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(iOS&&navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files});toast('נשמר');return true}catch(e){if(e.name==='AbortError')return false}}
+  for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();await new Promise(r=>setTimeout(r,400))}toast('✓ נשמר בטלפון (גלריה ← Download)');return true}
 function mediaViewer(id){const m=mediaCache.list.find(x=>x.id===id);if(!m)return;const i=cur(),f=form(i);
   const opts=['<option value="">כללי (ללא שאלה)</option>'].concat(f.questions.map(q=>`<option value="${q.n}" ${m.q===q.n?'selected':''}>${q.n}. ${esc(q.sub)}</option>`)).join('');
   const d=modal(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:17px">${KIND[m.kind].ic} ${KIND[m.kind].he} · ${new Date(m.t).toTimeString().slice(0,5)}${m.dur?` · ${pad(Math.floor(m.dur/60))}:${pad(m.dur%60)}`:''}</b><button style="font-size:22px;color:var(--mut2)" data-act="closesheet">✕</button></div>
