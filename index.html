@@ -358,7 +358,7 @@ function vEntry(all){
   <div class="card" style="margin-top:18px"><b>גיבוי</b><div class="small" style="margin:4px 0 10px">הבקרות נשמרות בדפדפן של המכשיר הזה. מומלץ לגבות מדי פעם לקובץ.</div>
   <div class="frow"><button class="btn ghost" style="padding:10px;font-size:14px" data-act="export">ייצוא גיבוי</button><button class="btn ghost" style="padding:10px;font-size:14px" data-act="import">ייבוא גיבוי</button></div>
   <button class="link" style="margin-top:10px" data-go="#team">ניהול רשימת צוות הבקרה</button>
-  <div class="small" style="margin-top:10px;opacity:.7">גרסה 24</div>
+  <div class="small" style="margin-top:10px;opacity:.7">גרסה 25</div>
   ${Object.keys(tov.day||{}).length+Object.keys(tov.night||{}).length?`<div style="margin-top:10px"><span class="small">שאלות שהועברו קטגוריה: ${Object.keys(tov.day||{}).length} ביום, ${Object.keys(tov.night||{}).length} בלילה · </span><button class="link" data-act="resettopics">איפוס לברירת מחדל</button></div>`:''}</div></div>`;
 }
 function newInspection(fk){
@@ -423,13 +423,12 @@ function vTopic(tid){
     app.innerHTML=top(`${t.icon} ${esc(t.name)}`,'עריכת סדר השאלות')+`<div class="wrap"><div class="hint" style="font-size:13.5px;color:var(--mut);margin-bottom:10px">גרור את הסימן ☰ כדי לשנות את מיקום השאלה</div>
     <div class="sortl" data-grp="p">${x.prim.map(row).join('')}</div>
     ${x.also.length?`<div class="sec" style="margin-top:14px">מופיעות גם כאן (נושא ראשי אחר)</div><div class="sortl" data-grp="a">${x.also.map(row).join('')}</div>`:''}
-    <div class="frow" style="display:flex;gap:8px;margin-top:16px"><button class="btn primary" style="flex:1" id="ordDone">✓ סיום עריכה</button><button class="btn ghost" style="flex:1" id="ordReset">איפוס לסדר המקורי</button></div></div>`;
+    <div class="frow" style="display:flex;gap:8px;margin-top:16px"><button class="btn primary" style="flex:1" id="ordDone">✓ סיום עריכה</button></div></div>`;
     const persist=()=>{const ns=[...app.querySelectorAll('.drg')].map(e=>+e.dataset.n);(qord[f.key]=qord[f.key]||{})[tid]=ns;saveQord()};
     app.querySelectorAll('.sortl').forEach(l=>makeSortable(l,persist));
     app.querySelectorAll('.drg .drt').forEach(t=>t.onclick=()=>{const x=t.parentNode.querySelector('.drx');x.hidden=!x.hidden;t.lastElementChild.textContent=x.hidden?'הקש לפרטים ▾':'הסתר ▴'});
     app.querySelectorAll('.drb').forEach(b=>b.onclick=()=>{const d=b.nextElementSibling;d.hidden=!d.hidden});
     document.getElementById('ordDone').onclick=()=>{reorderMode=false;vTopic(tid)};
-    document.getElementById('ordReset').onclick=()=>{if(qord[f.key])delete qord[f.key][tid];saveQord();toast('הסדר אופס');vTopic(tid)};
     return}
   app.innerHTML=top(`${t.icon} ${esc(t.name)}`,`${a} מתוך ${all.length} נענו`)+`<div class="wrap">${x.prim.map(q=>qItem(i,q,tid)).join('')}
   ${x.also.length?`<div class="sec" style="margin-top:14px">מופיעות גם כאן (נושא ראשי אחר)</div>${x.also.map(q=>qItem(i,q,tid)).join('')}`:''}
