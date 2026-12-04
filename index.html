@@ -160,7 +160,7 @@ async function refreshMedia(){const i=cur();if(!i){mediaCache={insp:null,list:[]
 function mediaFor(n){const i=cur();return (i&&i.media||[]).filter(m=>(m.q||null)===(n||null));return mediaCache.insp===state.id?mediaCache.list.filter(m=>m.q===n):[]}
 const KIND={photo:{ic:'📷',he:'תמונה',pl:'תמונות'},video:{ic:'🎥',he:'סרטון',pl:'סרטונים'},audio:{ic:'🎙️',he:'הקלטה',pl:'הקלטות'}};
 function mediaSummary(list){const c={};list.forEach(m=>c[m.kind]=(c[m.kind]||0)+1);return Object.keys(KIND).filter(k=>c[k]).map(k=>c[k]===1?`${KIND[k].he} אחת`:`${c[k]} ${KIND[k].pl}`).join(', ')}
-const extOf=m=>{const t=(m.mime||'').split(';')[0];return ({'image/jpeg':'jpg','image/png':'png','image/heic':'heic','image/webp':'webp','video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm','audio/mp4':'m4a','audio/webm':'webm','audio/ogg':'ogg','audio/mpeg':'mp3'})[t]||(t.split('/')[1]||'bin')};
+const extOf=m=>{const t=(m.mime||'').split(';')[0];return ({'image/jpeg':'jpg','image/png':'png','image/heic':'heic','image/webp':'webp','video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm','audio/mp4':'m4a','audio/webm':'webm','audio/ogg':'ogg','audio/mpeg':'mp3','audio/wav':'wav'})[t]||(t.split('/')[1]||'bin')};
 function fileName(m){const i=inspections.find(x=>x.id===m.insp);const d=new Date(m.t);const ts=`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
   const base=[(i&&i.header.facility)||'בקרה',m.q?`שאלה${m.q}`:'כללי',KIND[m.kind].he,ts].join('_').replace(/[\\/:*?"<>|\s]+/g,'-');return base+'.'+extOf(m)}
 function curQ(){const p=parse();return p[0]==='q'?+p[2]:null}
@@ -176,10 +176,19 @@ async function startRec(){if(REC.mr)return;if(!navigator.mediaDevices||!window.M
   const mt=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t));
   REC.mr=mt?new MediaRecorder(REC.stream,{mimeType:mt}):new MediaRecorder(REC.stream);REC.chunks=[];REC.q=curQ();REC.insp=state.id;
   REC.mr.ondataavailable=e=>{if(e.data&&e.data.size)REC.chunks.push(e.data)};
-  REC.mr.onstop=async()=>{const blob=new Blob(REC.chunks,{type:REC.mr.mimeType||'audio/webm'});REC.stream.getTracks().forEach(t=>t.stop());
+  REC.mr.onstop=async()=>{const raw=new Blob(REC.chunks,{type:REC.mr.mimeType||'audio/webm'});REC.stream.getTracks().forEach(t=>t.stop());
+    toast('מעבד את ההקלטה…');let blob=raw;try{blob=await toWav(raw)}catch(e){console.warn('wav convert failed',e)}
     const q=REC.q,insp=REC.insp,dur=Math.round((Date.now()-REC.start)/1000);
     REC.mr=null;clearInterval(REC.timer);drawRecBar();render(true);saveSheet('audio',blob,q,insp,dur)};
   REC.mr.start(1000);REC.start=Date.now();REC.timer=setInterval(drawRecBar,500);drawRecBar()}
+async function toWav(blob){const AC=window.AudioContext||window.webkitAudioContext;const ac=new AC();
+  const buf=await new Promise((res,rej)=>{blob.arrayBuffer().then(ab=>{const pr=ac.decodeAudioData(ab,res,rej);if(pr&&pr.then)pr.then(res,rej)},rej)});ac.close&&ac.close();
+  const rate=16000,len=Math.ceil(buf.duration*rate);const off=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,len,rate);
+  const src=off.createBufferSource();src.buffer=buf;src.connect(off.destination);src.start();const r=await off.startRendering();const d=r.getChannelData(0);
+  const out=new DataView(new ArrayBuffer(44+d.length*2));const W=(o,str)=>{for(let k=0;k<str.length;k++)out.setUint8(o+k,str.charCodeAt(k))};
+  W(0,'RIFF');out.setUint32(4,36+d.length*2,true);W(8,'WAVE');W(12,'fmt ');out.setUint32(16,16,true);out.setUint16(20,1,true);out.setUint16(22,1,true);out.setUint32(24,rate,true);out.setUint32(28,rate*2,true);out.setUint16(32,2,true);out.setUint16(34,16,true);W(36,'data');out.setUint32(40,d.length*2,true);
+  for(let k=0,o=44;k<d.length;k++,o+=2){const v=Math.max(-1,Math.min(1,d[k]));out.setInt16(o,v<0?v*0x8000:v*0x7FFF,true)}
+  return new Blob([out],{type:'audio/wav'})}
 function stopRec(){if(REC.mr&&REC.mr.state!=='inactive')REC.mr.stop()}
 function drawRecBar(){let b=$('#recbar');if(!REC.mr){if(b)b.remove();document.body.classList.remove('recording');return}
   if(!b){b=document.createElement('div');b.id='recbar';document.body.appendChild(b);document.body.classList.add('recording')}
