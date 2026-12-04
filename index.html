@@ -171,7 +171,22 @@ function pickCapture(kind){const inp=document.createElement('input');inp.type='f
   inp.onchange=()=>{const f=inp.files&&inp.files[0];inp.remove();if(f)addMedia(kind,f)};document.body.appendChild(inp);inp.click()}
 /* audio recorder */
 const REC={mr:null,chunks:[],start:0,timer:null,stream:null,q:null,insp:null};
-async function startRec(){if(REC.mr)return;if(!navigator.mediaDevices||!window.MediaRecorder)return toast('הקלטה לא נתמכת בדפדפן הזה');
+const isAndroid=/Android/i.test(navigator.userAgent);
+const LS_EXT='tr_ext_rec_v1';
+function startExtRec(){const i=cur();if(!i)return;save(LS_EXT,{insp:i.id,q:curQ(),t:Date.now()});
+  location.href='intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.sec.android.app.voicenote;end'}
+function checkExtRec(){const x=load(LS_EXT,null);if(!x||Date.now()-x.t<1500)return;localStorage.removeItem(LS_EXT);
+  const i=inspections.find(y=>y.id===x.insp);if(!i)return;const f=form(i);const hm=new Date(x.t).toTimeString().slice(0,5);
+  const opts=['<option value="">כללי (ללא שאלה)</option>'].concat(f.questions.map(q=>`<option value="${q.n}" ${x.q===q.n?'selected':''}>${q.n}. ${esc(q.sub)}</option>`)).join('');
+  const d=modal(`<b style="font-size:17px">🎙️ הקלטה ברשמקול · ${hm}</b><div class="small" style="margin:6px 0 12px;line-height:1.5">ההקלטה נשמרה באפליקציית הרשמקול. שייך אותה לשאלה והוסף הערה, כדי שתופיע בשאלה ובדוח. ברשמקול היא תופיע לפי השעה ${hm}.</div>
+   <div class="f"><label class="lbl">שיוך לשאלה</label><select class="inp" id="exq">${opts}</select></div>
+   <div class="f"><label class="lbl">הערה</label><textarea class="inp" id="exnote" style="min-height:70px" placeholder="למשל: שיחה עם אחראית המשמרת"></textarea></div>
+   <div class="frow"><button class="btn ghost" id="exno">לא הוקלט</button><button class="btn primary" id="exok" style="flex:2">שמירת השיוך</button></div>`);
+  d.querySelector('#exno').onclick=()=>closeSheet();
+  d.querySelector('#exok').onclick=()=>{const v=d.querySelector('#exq').value;i.media=i.media||[];i.media.push({kind:'audio',q:v?+v:null,t:x.t,file:`ברשמקול · התחלה ${hm}`,note:d.querySelector('#exnote').value.trim(),ext:true});touch(i);closeSheet();toast('השיוך נשמר');render(true)}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(checkExtRec,300)});
+window.addEventListener('pageshow',()=>setTimeout(checkExtRec,300));
+async function startRec(){if(isAndroid)return startExtRec();if(REC.mr)return;if(!navigator.mediaDevices||!window.MediaRecorder)return toast('הקלטה לא נתמכת בדפדפן הזה');
   try{REC.stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){return toast('אין הרשאה למיקרופון')}
   const mt=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t));
   REC.mr=mt?new MediaRecorder(REC.stream,{mimeType:mt}):new MediaRecorder(REC.stream);REC.chunks=[];REC.q=curQ();REC.insp=state.id;
@@ -337,7 +352,7 @@ function vTeam(){
 function vHome(){
   const i=cur(),f=form(i);
   const cs=chStats(i),missing=cs.filter(s=>!s.done);
-  const chips=cs.map(s=>`<span class="chip ${s.done?'ok':'miss'}" style="margin:0 0 6px 4px">${s.done?'✓':'!'} ${esc(shortCh(s.c.name))} ${s.done}/${s.total}</span>`).join('');
+  const chips=cs.map(s=>`<span class="chip ${s.done?'ok':'miss'}" style="margin:0 0 6px 4px">${s.done?'✓ ':''}${esc(shortCh(s.c.name))} ${s.done}/${s.total}</span>`).join('');
   const tops=topicsFor(f).map(t=>{const x=topicQs(f,t.id);const all=[...x.prim,...x.also];const a=all.filter(q=>isAnswered(i.answers[q.n])).length;
     return `<button class="card" style="width:100%;text-align:right;padding:12px 14px;margin-bottom:8px;display:block" data-go="#topic/${i.id}/${t.id}"><div style="display:flex;align-items:center;gap:10px"><span style="font-size:22px">${t.icon}</span><b style="flex:1;font-size:15.5px">${esc(t.name)}</b><span style="font-size:13px;color:var(--mut);font-weight:600">${a}/${all.length}</span></div><div class="bar"><i style="width:${all.length?Math.round(a/all.length*100):0}%"></i></div></button>`}).join('');
   app.innerHTML=top(esc(i.header.facility||'בקרה ללא שם'),`${i.form==='day'?'שאלון יום':'שאלון לילה'} · כניסה ${esc(i.header.entry||'--:--')}${i.header.end?' · סיום '+esc(i.header.end):''}`,{back:true,right:`<button class="chip topchip" data-act="endtime">⏱ ${i.header.end?esc(i.header.end):'שעת סיום'}</button>`,
